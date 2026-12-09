@@ -97,7 +97,10 @@ Found an error in a formula? Open an issue with the input, what you expected and
 Yes. [kymopsis.com/tools](https://kymopsis.com/tools/) hosts nine free calculators built on this library: VSWR and return loss, dBm to watts and volts, waveguide cutoff, connector and adapter finder, attenuator, coax cable loss, power divider loss, free-space path loss with link budget, and antenna far-field distance. They need no account.
 
 **How accurate are the results?**
-Every formula is tested against published table values and against an independent Python implementation (30 tests, run on every commit). Inputs outside a formula's valid range are rejected with a reason instead of returning a number.
+Every formula is tested against published table values and against an independent Python implementation (35 tests, run on every commit). Inputs outside a formula's valid range are rejected with a reason instead of returning a number.
+
+**Is there a Python version of the radar formulas?**
+Yes. [radar-basics-sim](https://github.com/Kymopsis/radar-basics-sim) is a small Python FMCW radar simulator with one worked example per chapter (beat frequency, range-Doppler maps, angle of arrival, MIMO virtual arrays, CFAR). The radar numbers in this library are tested against it.
 
 **Can I use the code in my own project?**
 Yes, under the MIT license. It is one file with no dependencies.
