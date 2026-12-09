@@ -6,7 +6,7 @@
  *  - SI units inside (Hz, m, s, W, V, ohm). Unit conversion happens at the page edge, with `toSI` / `fromSI`.
  *  - A function that is asked for a value outside its domain throws a RangeError with a reader-facing reason.
  *    Pages show that reason under the input; they never print a number for it.
- *  - Every formula names its source. Reference values live in test/.
+ *  - Every formula names its source. Reference values live in kymopsis/tests/rf-tools/.
  *
  * Works as a browser global (window.KymRF) and as a CommonJS module (Node test runner).
  */
@@ -20,7 +20,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
 
   /** Speed of light in vacuum, m/s. Exact by SI definition. */
   var C0 = 299792458;
@@ -744,6 +744,109 @@
     return { minDeg: Math.sqrt(BEAMWIDTH_K[0] / g), midDeg: Math.sqrt(BEAMWIDTH_K[1] / g), maxDeg: Math.sqrt(BEAMWIDTH_K[2] / g) };
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // R1  FMCW waveform: range resolution, maximum range, velocity resolution, maximum velocity
+  // Source: Richards, Fundamentals of Radar Signal Processing, 2nd ed. (linear FM, stretch processing);
+  // TI application report SWRA553 (chirp parameters). Same model as kymopsis/radar-basics-sim (radar_sim/fmcw.py).
+  // ---------------------------------------------------------------------------------------------
+  /**
+   * o: { fc, bw, tc, fs, nSamples, nChirps, tIdle, nTx, complex }
+   *  fc carrier (Hz), bw bandwidth swept during the ramp (Hz), tc ramp time (s), fs ADC rate (Hz),
+   *  nSamples ADC samples per chirp, nChirps chirps per frame (per transmitter), tIdle idle time between ramps (s),
+   *  nTx transmitters taking turns (TDM-MIMO, 1 = single transmitter), complex = I/Q sampling (true) or real (false).
+   */
+  function fmcw(o) {
+    var fc = positive(o.fc, 'Carrier frequency'), bw = positive(o.bw, 'Bandwidth'), tc = positive(o.tc, 'Ramp time');
+    var fs = positive(o.fs, 'ADC sample rate'), ns = positive(o.nSamples, 'Samples per chirp'), nc = positive(o.nChirps, 'Chirps per frame');
+    var idle = o.tIdle === undefined ? 0 : num(o.tIdle, 'Idle time'), nTx = o.nTx === undefined ? 1 : positive(o.nTx, 'Transmitters');
+    if (idle < 0) { fail('Idle time cannot be negative.'); }
+    if (ns !== Math.floor(ns) || nc !== Math.floor(nc) || nTx !== Math.floor(nTx)) { fail('Samples, chirps and transmitters are whole numbers.'); }
+    if (bw > 2 * fc) { fail('The bandwidth cannot be larger than twice the carrier frequency.'); }
+    var ts = ns / fs;
+    if (ts > tc * (1 + 1e-9)) { fail('The samples do not fit in the ramp: ' + ns + ' samples at this ADC rate take longer than the ramp time. Lower the sample count, raise the ADC rate or lengthen the ramp.'); }
+    var slope = bw / tc, bSampled = slope * ts, lam = C0 / fc, tRep = (tc + idle) * nTx;
+    var maxBeat = o.complex === false ? fs / 2 : fs;
+    return {
+      wavelength: lam, slope: slope, sampledTime: ts, sampledBandwidth: bSampled,
+      rangeResolution: C0 / (2 * bSampled), maxBeat: maxBeat, maxRange: maxBeat * C0 / (2 * slope),
+      chirpRepetition: tRep, maxVelocity: lam / (4 * tRep), velocityResolution: lam / (2 * nc * tRep),
+      frameTime: nc * tRep, rangeBins: o.complex === false ? Math.floor(ns / 2) : ns, velocityBins: nc
+    };
+  }
+
+  /** Beat frequency of a target at range r for a chirp slope (Hz/s): fb = 2 S R / c. */
+  function beatFrequency(slope, r) { positive(slope, 'Chirp slope'); num(r, 'Range'); if (r < 0) { fail('Range cannot be negative.'); } return 2 * slope * r / C0; }
+  /** Doppler shift of a target with radial velocity v (m/s) at carrier f: fd = 2 v / λ. */
+  function dopplerShift(f, v) { return 2 * num(v, 'Velocity') * positive(f, 'Frequency') / C0; }
+
+  // ---------------------------------------------------------------------------------------------
+  // R2  Radar range equation for a point target, with coherent integration time
+  // Source: Skolnik, Introduction to Radar Systems, 3rd ed., eq. 2.1 and section 2.2 (energy form);
+  // Richards, ch. 2. SNR = Pt Gt Gr λ² σ T / ((4π)³ R⁴ k T0 F L), T = coherent integration time.
+  // ---------------------------------------------------------------------------------------------
+  var BOLTZMANN = 1.380649e-23, T0_KELVIN = 290;
+  /** o: { ptDbm, gtDbi, grDbi, f, rcs (m²), tInt (s), nfDb, lossDb }. Returns SNR in dB at 1 m; scale with −40·log10(R). */
+  function radarSnrAt1m(o) {
+    var lam = C0 / positive(o.f, 'Frequency');
+    positive(o.rcs, 'Radar cross-section'); positive(o.tInt, 'Integration time');
+    var nf = o.nfDb === undefined ? 0 : num(o.nfDb, 'Noise figure'), loss = o.lossDb === undefined ? 0 : num(o.lossDb, 'Loss');
+    if (nf < 0) { fail('A noise figure cannot be below 0 dB.'); }
+    if (loss < 0) { fail('Enter the loss as a positive number of dB.'); }
+    return num(o.ptDbm, 'Transmit power') - 30 + num(o.gtDbi, 'Transmit gain') + num(o.grDbi, 'Receive gain')
+      + 10 * log10(lam * lam * o.rcs * o.tInt) - 30 * log10(4 * Math.PI) - 10 * log10(BOLTZMANN * T0_KELVIN) - nf - loss;
+  }
+  function radarSnrDb(o, r) { return radarSnrAt1m(o) - 40 * log10(positive(r, 'Range')); }
+  /** Range (m) at which the SNR falls to snrMinDb. Free space, point target: a textbook upper bound. */
+  function radarRange(o, snrMinDb) { return Math.pow(10, (radarSnrAt1m(o) - num(snrMinDb, 'Required SNR')) / 40); }
+  /** Received echo power in dBm at range r (no integration): Pr = Pt Gt Gr λ² σ / ((4π)³ R⁴ L). */
+  function radarEchoDbm(o, r) {
+    var lam = C0 / positive(o.f, 'Frequency'); positive(o.rcs, 'Radar cross-section'); positive(r, 'Range');
+    var loss = o.lossDb === undefined ? 0 : num(o.lossDb, 'Loss');
+    return num(o.ptDbm, 'Transmit power') + num(o.gtDbi, 'Transmit gain') + num(o.grDbi, 'Receive gain') + 10 * log10(lam * lam * o.rcs) - 30 * log10(4 * Math.PI) - 40 * log10(r) - loss;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // R3  Uniform linear array: beamwidth, angle resolution, unambiguous field of view, MIMO virtual array
+  // Source: Van Trees, Optimum Array Processing, section 2.4 (uniform linear array, uniform weighting);
+  // Li and Stoica, MIMO Radar Signal Processing, ch. 1 (virtual array = Ntx × Nrx for a filled layout).
+  // ---------------------------------------------------------------------------------------------
+  /** Normalised array factor (0..1) of n elements spaced d wavelengths, steered to steerDeg, seen at thetaDeg. */
+  function arrayFactor(n, dLambda, thetaDeg, steerDeg) {
+    var psi = 2 * Math.PI * dLambda * (Math.sin(thetaDeg * Math.PI / 180) - Math.sin((steerDeg || 0) * Math.PI / 180));
+    var den = n * Math.sin(psi / 2);
+    return Math.abs(den) < 1e-12 ? 1 : Math.abs(Math.sin(n * psi / 2) / den);
+  }
+  /**
+   * n elements (for MIMO: nTx × nRx of a filled virtual array), spacing in wavelengths, steering angle in degrees.
+   * beamwidthDeg: −3 dB width of the main lobe, solved on the array factor (not the 0.886 λ/L approximation).
+   * resolutionDeg: angle FFT bin at boresight, asin(1 / (n d)) (Rayleigh spacing of two equal targets).
+   * fovDeg: targets inside ±fov are unambiguous, asin(1 / (2 d)); 90 when d ≤ λ/2.
+   */
+  function linearArray(n, dLambda, steerDeg) {
+    positive(n, 'Elements'); positive(dLambda, 'Element spacing');
+    if (n !== Math.floor(n) || n < 2) { fail('An array needs at least 2 elements.'); }
+    var st = steerDeg === undefined ? 0 : num(steerDeg, 'Steering angle');
+    if (Math.abs(st) >= 90) { fail('Steer inside ±90 degrees.'); }
+    var half = Math.SQRT1_2, s0 = Math.sin(st * Math.PI / 180);
+    // Half-power point in u = sin(theta) − sin(steer): solve AF(u) = 1/√2 by bisection between 0 and the first null 1/(n d).
+    var lo = 0, hi = 1 / (n * dLambda), i, mid, af;
+    for (i = 0; i < 60; i++) {
+      mid = (lo + hi) / 2;
+      af = Math.abs(Math.sin(n * Math.PI * dLambda * mid) / (n * Math.sin(Math.PI * dLambda * mid)));
+      if (af > half) { lo = mid; } else { hi = mid; }
+    }
+    var u = (lo + hi) / 2, up = s0 + u, dn = s0 - u;
+    var bw = (up <= 1 && dn >= -1) ? (Math.asin(up) - Math.asin(dn)) * 180 / Math.PI : null;
+    var firstNull = 1 / (n * dLambda);
+    return {
+      elements: n, apertureLambda: n * dLambda, beamwidthDeg: bw, halfPowerU: u,
+      resolutionDeg: firstNull <= 1 ? Math.asin(firstNull) * 180 / Math.PI : null,
+      fovDeg: dLambda <= 0.5 ? 90 : Math.asin(1 / (2 * dLambda)) * 180 / Math.PI,
+      gratingLobes: dLambda * (1 + Math.abs(s0)) >= 1,
+      arrayGainDb: 10 * log10(n)
+    };
+  }
+
   return {
     VERSION: VERSION, C0: C0, ETA0: ETA0, UNITS: UNITS,
     toSI: toSI, fromSI: fromSI, fmt: fmt, fmtDb: fmtDb, wavelength: wavelength,
@@ -778,6 +881,10 @@
     // T9
     HORN_EFFICIENCY: HORN_EFFICIENCY, farFieldDistance: farFieldDistance, reactiveNearField: reactiveNearField, effectiveAperture: effectiveAperture,
     gainFromAperture: gainFromAperture, hornFarFieldFromGain: hornFarFieldFromGain,
-    BEAMWIDTH_K: BEAMWIDTH_K, beamwidthRangeFromGain: beamwidthRangeFromGain
+    BEAMWIDTH_K: BEAMWIDTH_K, beamwidthRangeFromGain: beamwidthRangeFromGain,
+    // R1 to R3 (radar)
+    fmcw: fmcw, beatFrequency: beatFrequency, dopplerShift: dopplerShift,
+    BOLTZMANN: BOLTZMANN, T0_KELVIN: T0_KELVIN, radarSnrAt1m: radarSnrAt1m, radarSnrDb: radarSnrDb, radarRange: radarRange, radarEchoDbm: radarEchoDbm,
+    arrayFactor: arrayFactor, linearArray: linearArray
   };
 });

@@ -1,7 +1,7 @@
 {
   "name": "kym-rf-math",
-  "version": "1.0.0",
-  "description": "RF and microwave formulas with reference tests: VSWR, dBm, waveguide cutoff, coax TE11, attenuator pads, cable loss, dividers, path loss, far field.",
+  "version": "1.1.0",
+  "description": "RF and microwave formulas with reference tests: VSWR, dBm, waveguide cutoff, coax TE11, attenuator pads, cable loss, dividers, path loss, far field, FMCW radar, radar equation, antenna arrays.",
   "main": "src/kym-rf-math.js",
   "scripts": { "test": "node --test" },
   "keywords": ["rf", "microwave", "vswr", "return-loss", "dbm", "waveguide", "coax", "attenuator", "link-budget", "path-loss", "antenna"],

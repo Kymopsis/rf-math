@@ -1,4 +1,4 @@
-# kym-rf-math: RF and microwave formulas behind the Kymopsis calculators
+# kym-rf-math: RF, microwave and radar formulas behind the Kymopsis calculators
 
 `kym-rf-math` is the open-source (MIT) formula library behind the [Kymopsis RF calculators](https://kymopsis.com/tools/). One dependency-free JavaScript file with pure functions, SI units inside, and a test suite that checks every formula against published table values and against a separate Python implementation.
 
@@ -44,6 +44,9 @@ Each answer below is produced by this library and covered by its tests. The calc
 | What is the loss of a 2-way or 4-way power divider? | Ideal split loss = 10·log10(N); a resistive N-way splitter loses 20·log10(N) | 2-way: 3.01 dB, 4-way: 6.02 dB; resistive 2-way: 6.02 dB | [Power divider loss calculator](https://kymopsis.com/tools/power-divider-loss-calculator/) |
 | What is the free-space path loss at 24 GHz over 100 m? | FSPL(dB) = 20·log10(4πdf / c) | 100 m: 80.05 dB at 2.4 GHz, 100.05 dB at 24 GHz, 110.18 dB at 77 GHz | [Free-space path loss, EIRP and link budget calculator](https://kymopsis.com/tools/free-space-path-loss-calculator/) |
 | Where does the far field of an antenna start? | R = 2D² / λ | Aperture 69.8 mm at 24 GHz: far field from 0.78 m | [Antenna far-field distance calculator](https://kymopsis.com/tools/horn-antenna-far-field-calculator/) |
+| What is the range resolution of an FMCW radar? What sets its maximum range and velocity? | ΔR = c / (2·B), R max = fs·c / (2·S), v max = λ / (4·T), Δv = λ / (2·N·T) | 60.5 GHz, 4 GHz in 40 µs, 256 samples at 6.4 MHz, 64 chirps every 50 µs: ΔR 3.75 cm, R max 9.59 m, v max ±24.8 m/s, Δv 0.77 m/s | [FMCW radar calculator](https://kymopsis.com/tools/fmcw-radar-calculator/) |
+| How far can a radar detect a target? What is the SNR at a given range? | SNR = Pt·Gt·Gr·λ²·σ·T / ((4π)³·R⁴·k·T0·F·L) | 10 dBm, 8 dBi antennas, 1 m², 2.56 ms, NF 12 dB, 3 dB loss at 60.5 GHz: 39.98 dB at 10 m, 47.27 m at 13 dB | [Radar range equation calculator](https://kymopsis.com/tools/radar-range-equation-calculator/) |
+| What is the angle resolution of a MIMO radar? | N = Ntx·Nrx virtual elements; beamwidth from the array factor, ≈ 0.886·λ / (N·d) | 2T4R at λ/2 spacing: 8 virtual elements, 12.8° beam, ±90° field of view | [Radar angle resolution calculator](https://kymopsis.com/tools/radar-angle-resolution-calculator/) |
 
 ## What is in it
 
@@ -58,6 +61,9 @@ Each answer below is produced by this library and covered by its tests. The calc
 | Dividers | `splitLossDb`, `resistiveSplitLossDb`, `dividerOutput`, `combinerOutput` | [Power divider loss](https://kymopsis.com/tools/power-divider-loss-calculator/) |
 | Link | `fsplDb`, `linkBudget`, `maxRange` | [Free-space path loss](https://kymopsis.com/tools/free-space-path-loss-calculator/) |
 | Antenna | `farFieldDistance`, `reactiveNearField`, `gainFromAperture`, `hornFarFieldFromGain` | [Antenna far field](https://kymopsis.com/tools/horn-antenna-far-field-calculator/) |
+| FMCW radar | `fmcw`, `beatFrequency`, `dopplerShift` | [FMCW radar calculator](https://kymopsis.com/tools/fmcw-radar-calculator/) |
+| Radar equation | `radarSnrDb`, `radarRange`, `radarEchoDbm` | [Radar range equation](https://kymopsis.com/tools/radar-range-equation-calculator/) |
+| Antenna arrays | `arrayFactor`, `linearArray` (beamwidth, field of view, MIMO virtual array) | [Radar angle resolution](https://kymopsis.com/tools/radar-angle-resolution-calculator/) |
 
 ## Rules the code follows
 

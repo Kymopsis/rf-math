@@ -444,3 +444,88 @@ test('reactive near-field limit 0.62·√(D³/λ)', () => {
   assert.ok(K.reactiveNearField(0.1, 10e9) < K.farFieldDistance(0.1, 10e9));
   rejects(() => K.reactiveNearField(0, 1e9));
 });
+
+// ------------------------------------------------------------------------------------------------ R1 to R3 (radar)
+test('R1 A: FMCW textbook values', () => {
+  // Range resolution c / 2B: 4 GHz → 3.75 cm, 1 GHz → 15 cm, 150 MHz → 1 m (the figures every FMCW text prints).
+  const full = (bw) => K.fmcw({ fc: 77e9, bw, tc: 50e-6, fs: 5.12e6, nSamples: 256, nChirps: 64 }).rangeResolution;
+  table(full(4e9) * 100, 3.75, 2); table(full(1e9) * 100, 14.99, 2); table(full(150e6), 1.0, 2);
+  // 77 GHz, chirp repetition 50 µs: λ = 3.893 mm, v max = λ / 4T = 19.47 m/s; 128 chirps → 0.304 m/s per bin.
+  const r = K.fmcw({ fc: 77e9, bw: 1e9, tc: 40e-6, fs: 6.4e6, nSamples: 256, nChirps: 128, tIdle: 10e-6 });
+  table(r.maxVelocity, 19.47, 2); table(r.velocityResolution, 0.304, 3); table(r.frameTime * 1e3, 6.4, 6);
+  // Beat frequency 2·S·R / c: slope 100 MHz/µs, 3 m → 2.0014 MHz. Doppler 2v/λ: 1 m/s at 60 GHz → 400.3 Hz.
+  table(K.beatFrequency(1e14, 3) / 1e6, 2.0014, 4); table(K.dopplerShift(60e9, 1), 400.3, 1);
+});
+
+test('R1 B: FMCW against radar-basics-sim (radar_sim/fmcw.py, separate Python implementation)', () => {
+  const a = K.fmcw({ fc: 60.5e9, bw: 4e9, tc: 40e-6, fs: 6.4e6, nSamples: 256, nChirps: 64, tIdle: 10e-6 });
+  close(a.rangeResolution, 0.03747405725); close(a.maxRange, 9.593358656000001);
+  close(a.maxVelocity, 24.776236198347107); close(a.velocityResolution, 0.7742573811983471);
+  const b = K.fmcw({ fc: 77e9, bw: 1e9, tc: 50e-6, fs: 10e6, nSamples: 256, nChirps: 64, tIdle: 10e-6 });
+  close(b.rangeResolution, 0.292766072265625); close(b.maxRange, 74.9481145);
+  close(b.maxVelocity, 16.222535606060607); close(b.velocityResolution, 0.506954237689394);
+});
+
+test('R1 properties and rejections', () => {
+  const o = { fc: 60.5e9, bw: 4e9, tc: 40e-6, fs: 6.4e6, nSamples: 256, nChirps: 64, tIdle: 10e-6 };
+  const a = K.fmcw(o);
+  // Sampling half of the ramp uses half of the bandwidth: twice the range cell, same maximum range.
+  const h = K.fmcw(Object.assign({}, o, { nSamples: 128 }));
+  close(h.rangeResolution, 2 * a.rangeResolution); close(h.maxRange, a.maxRange); close(h.sampledBandwidth, 2e9);
+  // Range cells × resolution = maximum range (complex sampling); real sampling halves the range.
+  close(a.rangeBins * a.rangeResolution, a.maxRange);
+  close(K.fmcw(Object.assign({}, o, { complex: false })).maxRange, a.maxRange / 2);
+  // Two transmitters taking turns: half the maximum velocity, half the velocity cell.
+  const m = K.fmcw(Object.assign({}, o, { nTx: 2 }));
+  close(m.maxVelocity, a.maxVelocity / 2); close(m.velocityResolution, a.velocityResolution / 2);
+  // Velocity cells span −v max … +v max.
+  close(a.velocityBins * a.velocityResolution, 2 * a.maxVelocity);
+  // A target at the maximum range beats at the ADC rate.
+  close(K.beatFrequency(a.slope, a.maxRange), o.fs);
+  rejects(() => K.fmcw(Object.assign({}, o, { nSamples: 512 })), /do not fit/);
+  rejects(() => K.fmcw(Object.assign({}, o, { bw: 0 }))); rejects(() => K.fmcw(Object.assign({}, o, { nChirps: 2.5 })));
+  rejects(() => K.fmcw(Object.assign({}, o, { tIdle: -1e-6 })));
+});
+
+test('R2: radar range equation', () => {
+  const o = { ptDbm: 10, gtDbi: 8, grDbi: 8, f: 60.5e9, rcs: 1, tInt: 40e-6, nfDb: 12, lossDb: 3 };
+  // Independent linear form: SNR = Pt Gt Gr λ² σ T / ((4π)³ R⁴ k T0 F L).
+  const lin = (R, T) => {
+    const lam = 299792458 / 60.5e9, g = Math.pow(10, 0.8);
+    return 10 * Math.log10(0.01 * g * g * lam * lam * 1 * T / (Math.pow(4 * Math.PI, 3) * Math.pow(R, 4) * 1.380649e-23 * 290 * Math.pow(10, 1.2) * Math.pow(10, 0.3)));
+  };
+  close(K.radarSnrDb(o, 10), lin(10, 40e-6), 1e-9); table(K.radarSnrDb(o, 10), 21.92, 2);
+  // 64 chirps integrated coherently: +10·log10(64) = +18.06 dB.
+  const o64 = Object.assign({}, o, { tInt: 64 * 40e-6 });
+  close(K.radarSnrDb(o64, 10) - K.radarSnrDb(o, 10), 10 * Math.log10(64)); table(K.radarSnrDb(o64, 10), 39.98, 2);
+  // Range and SNR are inverses; twice the range costs 12.04 dB; 16 × the cross-section doubles the range.
+  const r13 = K.radarRange(o64, 13); table(r13, 47.27, 2); close(K.radarSnrDb(o64, r13), 13);
+  close(K.radarSnrDb(o, 20) - K.radarSnrDb(o, 10), -40 * Math.log10(2));
+  close(K.radarRange(Object.assign({}, o, { rcs: 16 }), 13), 2 * K.radarRange(o, 13));
+  // Echo power, Skolnik eq. 2.1 form: 10 dBm, 8 + 8 dBi, 1 m², 10 m at 60.5 GHz, 3 dB loss.
+  const lam = 299792458 / 60.5e9;
+  close(K.radarEchoDbm(o, 10), 10 * Math.log10(0.01 * 6.309573444801933 * 6.309573444801933 * lam * lam / (Math.pow(4 * Math.PI, 3) * 1e4 * Math.pow(10, 0.3)) * 1e3), 1e-9);
+  // SNR = echo power − (kT0·B·F) with B = 1 / T.
+  close(K.radarSnrDb(o, 10), K.radarEchoDbm(o, 10) - (10 * Math.log10(1.380649e-23 * 290 / 40e-6 * 1e3) + 12), 1e-9);
+  rejects(() => K.radarSnrDb(Object.assign({}, o, { rcs: 0 }), 10)); rejects(() => K.radarSnrDb(o, 0));
+  rejects(() => K.radarSnrDb(Object.assign({}, o, { nfDb: -1 }), 10));
+});
+
+test('R3: uniform linear array', () => {
+  // Van Trees, Optimum Array Processing, table 2.2: uniform weighting, HPBW = 0.891 · λ / (N d) rad for N ≥ 10 at broadside.
+  [[10, 0.5], [16, 0.5], [32, 0.5], [20, 0.6]].forEach(([n, d]) => {
+    close(K.linearArray(n, d).beamwidthDeg, 0.891 / (n * d) * 180 / Math.PI, 0.01, `N=${n} d=${d}`);
+  });
+  // Small arrays, exact solution of the array factor (checked against radar-basics-sim ch14 patterns).
+  table(K.linearArray(4, 0.5).beamwidthDeg, 26.32, 2); table(K.linearArray(8, 0.5).beamwidthDeg, 12.8, 2);
+  // The array factor is 1/√2 at the half-power point and 0 at the first null.
+  const a = K.linearArray(8, 0.5), th = Math.asin(a.halfPowerU) * 180 / Math.PI;
+  close(K.arrayFactor(8, 0.5, th, 0), Math.SQRT1_2, 1e-9); assert.ok(K.arrayFactor(8, 0.5, a.resolutionDeg, 0) < 1e-12);
+  close(K.arrayFactor(8, 0.5, 20, 20), 1); table(a.resolutionDeg, 14.48, 2); close(a.arrayGainDb, 10 * Math.log10(8));
+  // λ/2 spacing sees ±90°; one wavelength sees ±30° and has grating lobes; steering widens the beam by about 1/cos.
+  assert.equal(a.fovDeg, 90); assert.equal(a.gratingLobes, false);
+  close(K.linearArray(4, 1).fovDeg, 30); assert.equal(K.linearArray(4, 1).gratingLobes, true);
+  const s = K.linearArray(16, 0.5, 30);
+  close(s.beamwidthDeg, K.linearArray(16, 0.5).beamwidthDeg / Math.cos(Math.PI / 6), 0.01);
+  rejects(() => K.linearArray(1, 0.5)); rejects(() => K.linearArray(4, 0)); rejects(() => K.linearArray(4, 0.5, 90));
+});
