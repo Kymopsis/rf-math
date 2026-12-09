@@ -91,6 +91,20 @@ Copy `src/kym-rf-math.js` into your project. If you publish something built on i
 
 Found an error in a formula? Open an issue with the input, what you expected and your reference.
 
+## Python version
+
+`python/kym_rf_math.py` is the same set of formulas in plain Python 3, with no dependencies: VSWR and return loss, dBm / watts / volts, waveguide cutoff, coax impedance, attenuator pads, divider split loss, free-space path loss and link budget, antenna far field, FMCW chirp parameters and the radar range equation.
+
+```python
+from kym_rf_math import return_loss_from_vswr, fspl_db, fmcw
+
+return_loss_from_vswr(1.5)        # 13.98 dB
+fspl_db(1000, 2.4e9)              # 100.05 dB over 1 km at 2.4 GHz
+fmcw(78.5e9, 5e9, 512e-6, 2e6, 1024, 16)["range_resolution"]   # 0.03 m
+```
+
+Copy the file next to your script. Units are SI (Hz, m, s, W, ohm), as in the JavaScript file. `python3 -m unittest discover -s python` checks the Python functions against values written by the JavaScript library (`python/js-vectors.json`, made by `node python/make-vectors.js`). The same numbers with live plots: [kymopsis.com/tools](https://kymopsis.com/tools/?utm_source=github&utm_medium=readme&utm_campaign=rf-math).
+
 ## FAQ
 
 **Is there a free online RF calculator with plots that uses these formulas?**
@@ -99,8 +113,8 @@ Yes. [kymopsis.com/tools](https://kymopsis.com/tools/) hosts nine free calculato
 **How accurate are the results?**
 Every formula is tested against published table values and against an independent Python implementation (35 tests, run on every commit). Inputs outside a formula's valid range are rejected with a reason instead of returning a number.
 
-**Is there a Python version of the radar formulas?**
-Yes. [radar-basics-sim](https://github.com/Kymopsis/radar-basics-sim) is a small Python FMCW radar simulator with one worked example per chapter (beat frequency, range-Doppler maps, angle of arrival, MIMO virtual arrays, CFAR). The radar numbers in this library are tested against it.
+**Is there a Python version?**
+Yes. `python/kym_rf_math.py` in this repository has the same formulas in plain Python. For simulation, [radar-basics-sim](https://github.com/Kymopsis/radar-basics-sim) is a small Python FMCW radar simulator with one worked example per chapter (beat frequency, range-Doppler maps, angle of arrival, MIMO virtual arrays, CFAR). The radar numbers in this library are tested against it.
 
 **Can I use the code in my own project?**
 Yes, under the MIT license. It is one file with no dependencies.
