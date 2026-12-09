@@ -4,6 +4,20 @@ The formula library behind the [Kymopsis RF calculators](https://kymopsis.com/to
 
 It runs in a browser (`window.KymRF`) and in Node (`require`).
 
+## Use it in the browser, no install
+
+Every formula here has a free page at [kymopsis.com/tools](https://kymopsis.com/tools/?utm_source=github&utm_medium=readme&utm_campaign=rf-math). No sign-up, nothing to download.
+
+[![Free-space path loss and link budget calculator: link drawing, level through the link, received power against distance](docs/path-loss-calculator.png)](https://kymopsis.com/tools/free-space-path-loss-calculator/?utm_source=github&utm_medium=readme&utm_campaign=rf-math)
+
+What the pages add on top of this library:
+
+- **Live plots.** Each calculator draws instrument-style charts that redraw on every input, with a crosshair readout under the mouse or finger.
+- **Pictures you can reuse.** "Save image" exports the plot as a PNG for a report or a design review, like the one above.
+- **A link to the exact result.** The inputs sit in the URL, so a calculation can be bookmarked or sent to a colleague.
+- **From the number to the part.** The [connector and adapter finder](https://kymopsis.com/tools/rf-connector-adapter-finder/) checks which connectors mate and lists matching adapters; the [cable loss calculator](https://kymopsis.com/tools/coax-cable-loss-calculator/) uses datasheet loss tables of real cables; the waveguide page maps a frequency to WR sizes. Each page links to the matching catalog category (cables, adapters, attenuators, dividers, waveguide, horn antennas).
+- **Formulas, a worked example and the limits of each formula** on the same page, so the result can be checked by hand.
+
 ```js
 const RF = require('./src/kym-rf-math.js');
 
