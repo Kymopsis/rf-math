@@ -1,6 +1,6 @@
-# kym-rf-math
+# kym-rf-math: RF and microwave formulas behind the Kymopsis calculators
 
-The formula library behind the [Kymopsis RF calculators](https://kymopsis.com/tools/). One dependency-free JavaScript file with pure functions, SI units inside, and a test suite that checks every formula against published table values and against a separate Python implementation.
+`kym-rf-math` is the open-source (MIT) formula library behind the [Kymopsis RF calculators](https://kymopsis.com/tools/). One dependency-free JavaScript file with pure functions, SI units inside, and a test suite that checks every formula against published table values and against a separate Python implementation.
 
 It runs in a browser (`window.KymRF`) and in Node (`require`).
 
@@ -28,6 +28,22 @@ RF.coaxTE11Cutoff(3.5e-3, 1.52e-3, 1).exact;  // 38.81 GHz for 3.5 mm: exact roo
 RF.fsplDb(24e9, 100);                         // 100.05 dB
 RF.farFieldDistance(0.0698, 24e9);            // 2D²/λ in metres
 ```
+
+## Common RF questions, with the formula, a checked example and the calculator
+
+Each answer below is produced by this library and covered by its tests. The calculator link opens the interactive page with plots.
+
+| Question | Formula | Checked example | Free online calculator |
+|---|---|---|---|
+| How do I convert VSWR to return loss? | Γ = (VSWR − 1) / (VSWR + 1), RL = −20·log10(Γ) | VSWR 1.5 → Γ 0.2 → return loss 13.98 dB, mismatch loss 0.18 dB, 4 % reflected | [VSWR and return loss calculator](https://kymopsis.com/tools/vswr-return-loss-calculator/) |
+| How many watts is 30 dBm? What voltage is that in 50 Ω? | P(W) = 10^((dBm − 30) / 10), Vrms = √(P·R) | 30 dBm = 1 W = 0 dBW = 7.071 V rms = 20 V p-p in 50 Ω | [dBm to watts and volts converter](https://kymopsis.com/tools/dbm-watts-volts-converter/) |
+| What is the cutoff frequency of a rectangular waveguide? | fc(TE10) = c / (2a) | WR-90 (a = 22.86 mm): TE10 cutoff 6.557 GHz, next mode TE20 at 13.114 GHz, guide wavelength 39.71 mm at 10 GHz | [Waveguide cutoff calculator](https://kymopsis.com/tools/waveguide-cutoff-calculator/) |
+| Up to what frequency does a coaxial connector work? Which connectors mate? | First higher mode TE11, exact root of the coax characteristic equation | 3.5 mm air line (D 3.5 mm, d 1.52 mm): TE11 at 38.81 GHz; the common (D + d) approximation gives 38.02 GHz | [RF connector and adapter finder](https://kymopsis.com/tools/rf-connector-adapter-finder/) |
+| How much power does an attenuator dissipate? What resistors make a Pi or T pad? | P(out) = P(in) / 10^(dB / 10); dissipated = P(in) − P(out) | 1 W into a 10 dB pad: 0.1 W out, 0.9 W dissipated in the pad | [RF attenuator calculator](https://kymopsis.com/tools/rf-attenuator-calculator/) |
+| How much loss does a coax cable have at my frequency and length? | Interpolation of datasheet points on √f, scaled by length; never extrapolated above the last point | Loss, delay and electrical length for real cables such as RG316 and low-loss microwave cables | [Coax cable loss calculator](https://kymopsis.com/tools/coax-cable-loss-calculator/) |
+| What is the loss of a 2-way or 4-way power divider? | Ideal split loss = 10·log10(N); a resistive N-way splitter loses 20·log10(N) | 2-way: 3.01 dB, 4-way: 6.02 dB; resistive 2-way: 6.02 dB | [Power divider loss calculator](https://kymopsis.com/tools/power-divider-loss-calculator/) |
+| What is the free-space path loss at 24 GHz over 100 m? | FSPL(dB) = 20·log10(4πdf / c) | 100 m: 80.05 dB at 2.4 GHz, 100.05 dB at 24 GHz, 110.18 dB at 77 GHz | [Free-space path loss, EIRP and link budget calculator](https://kymopsis.com/tools/free-space-path-loss-calculator/) |
+| Where does the far field of an antenna start? | R = 2D² / λ | Aperture 69.8 mm at 24 GHz: far field from 0.78 m | [Antenna far-field distance calculator](https://kymopsis.com/tools/horn-antenna-far-field-calculator/) |
 
 ## What is in it
 
@@ -68,6 +84,20 @@ Each formula is checked three ways: published table values typed into the test f
 Copy `src/kym-rf-math.js` into your project. If you publish something built on it, a link to [kymopsis.com/tools](https://kymopsis.com/tools/) is appreciated.
 
 Found an error in a formula? Open an issue with the input, what you expected and your reference.
+
+## FAQ
+
+**Is there a free online RF calculator with plots that uses these formulas?**
+Yes. [kymopsis.com/tools](https://kymopsis.com/tools/) hosts nine free calculators built on this library: VSWR and return loss, dBm to watts and volts, waveguide cutoff, connector and adapter finder, attenuator, coax cable loss, power divider loss, free-space path loss with link budget, and antenna far-field distance. They need no account.
+
+**How accurate are the results?**
+Every formula is tested against published table values and against an independent Python implementation (30 tests, run on every commit). Inputs outside a formula's valid range are rejected with a reason instead of returning a number.
+
+**Can I use the code in my own project?**
+Yes, under the MIT license. It is one file with no dependencies.
+
+**Who maintains it?**
+[Kymopsis](https://kymopsis.com/), a supplier of RF and microwave components (cables, adapters, attenuators, power dividers, waveguide parts, horn antennas) and mmWave radar modules.
 
 ## License
 
