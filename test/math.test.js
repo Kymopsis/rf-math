@@ -529,3 +529,29 @@ test('R3: uniform linear array', () => {
   close(s.beamwidthDeg, K.linearArray(16, 0.5).beamwidthDeg / Math.cos(Math.PI / 6), 0.01);
   rejects(() => K.linearArray(1, 0.5)); rejects(() => K.linearArray(4, 0)); rejects(() => K.linearArray(4, 0.5, 90));
 });
+
+test('Datasheet VSWR profiles: one value, steps by band, a + b·f', () => {
+  assert.equal(K.vswrLimitAt({ v: 1.3 }, 20e9), 1.3);
+  const st = { steps: [[40e9, 1.4], [18e9, 1.2], [65e9, 1.9]] };
+  assert.equal(K.vswrLimitAt(st, 0), 1.2); assert.equal(K.vswrLimitAt(st, 18e9), 1.2); assert.equal(K.vswrLimitAt(st, 18.1e9), 1.4);
+  assert.equal(K.vswrLimitAt(st, 65e9), 1.9); assert.equal(K.vswrLimitAt(st, 66e9), null);
+  close(K.vswrLimitAt({ a: 1.06, b: 0.01 }, 22e9), 1.28);
+  rejects(() => K.vswrLimitAt({ v: 1.3 }, -1));
+});
+
+test('Model curves stay inside the limit and touch it once scaled', () => {
+  for (let x = 0; x <= 1; x += 0.01) { assert.ok(K.modelGammaShape(x) <= 1 + 1e-12); assert.ok(K.modelLineLossShape(x) <= Math.sqrt(x) + 1e-12); }
+  close(K.modelLineLossShape(1), 1);
+  const prof = { steps: [[18e9, 1.2], [40e9, 1.4], [65e9, 1.9]] };
+  const gl = f => { const v = K.vswrLimitAt(prof, f); return v === null ? null : (v - 1) / (v + 1); };
+  const fit = K.modelReflectionFit(gl, 0, 65e9, 65e9);
+  let touched = false;
+  for (let i = 0; i <= 160; i++) {
+    const f = 65e9 * i / 160, g = gl(f), m = fit.k * K.modelGammaShape(f / 65e9);
+    assert.ok(m <= g * (1 + 1e-9));
+    if (Math.abs(m - g) < 1e-9 * g) { touched = true; }
+  }
+  assert.ok(touched);
+  assert.equal(K.modelReflectionFit(() => null, 0, 1e9, 1e9), null);
+  rejects(() => K.modelReflectionFit(gl, 2e9, 1e9, 1e9));
+});
