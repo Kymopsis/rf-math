@@ -58,6 +58,7 @@ Each answer below is produced by this library and covered by its tests. The calc
 | Coax | `coaxImpedance`, `coaxTE11Cutoff` (Bessel root) | [Connector compatibility](https://kymopsis.com/tools/rf-connector-adapter-finder/) |
 | Attenuators | `attenuatorPower`, `attenuatorChain`, `attenuatorPads` (Pi and T) | [RF attenuator](https://kymopsis.com/tools/rf-attenuator-calculator/) |
 | Cable | `lossAtFrequency`, `lossUpperBound`, `cableDelay`, `electricalLengthDeg` | [Coax cable loss](https://kymopsis.com/tools/coax-cable-loss-calculator/) |
+| Datasheet limits and model curves | `vswrLimitAt`, `modelGammaShape`, `modelReflectionFit`, `modelLineLossShape` | [VSWR to return loss](https://kymopsis.com/tools/vswr-return-loss-calculator/) (part screens) |
 | Dividers | `splitLossDb`, `resistiveSplitLossDb`, `dividerOutput`, `combinerOutput` | [Power divider loss](https://kymopsis.com/tools/power-divider-loss-calculator/) |
 | Link | `fsplDb`, `linkBudget`, `maxRange` | [Free-space path loss](https://kymopsis.com/tools/free-space-path-loss-calculator/) |
 | Antenna | `farFieldDistance`, `reactiveNearField`, `gainFromAperture`, `hornFarFieldFromGain` | [Antenna far field](https://kymopsis.com/tools/horn-antenna-far-field-calculator/) |
@@ -76,6 +77,18 @@ Two details that differ from many online calculators:
 
 - **Coax TE11 cutoff** is the exact root of the characteristic equation. The common approximation `c / (π (D + d) / 2 √εr)` is about 2 % lower.
 - **Cable loss** is interpolated between datasheet points on √f and is never extrapolated above the last point. `lossUpperBound` gives a stated upper bound when only the top-frequency loss is known.
+
+## Datasheet limits and model curves
+
+A datasheet gives a **limit**, not a curve: "VSWR ≤ 1.3, DC to 40 GHz" means no worse than 1.3 anywhere in the band. Plotted against frequency that is a flat line (or steps, for "1.2 to 18 GHz, 1.4 to 40 GHz", or a slope, for "≤ 1.06 + 0.01·f"). `vswrLimitAt` reads all three forms and returns `null` where the datasheet says nothing.
+
+A real part measures on the good side of that line, and its response has a shape: reflection from small transitions grows with frequency, two reflections a fixed length apart add a ripple, and coax loss grows about as √f (conductor) plus f (dielectric). The **model** functions draw that usual shape so a plot is easier to read:
+
+- `modelGammaShape(x)`: floor + reflection ∝ f + ripple, x = f / f_top.
+- `modelReflectionFit(limitAt, f0, f1, fTop)`: the scale k at which the model's worst point just touches the limit, and where.
+- `modelLineLossShape(x)`: 0.85·√x + 0.15·x of the top-frequency loss; never above a √f limit through the same point.
+
+A model curve is **not a measurement** of any part and says nothing the datasheet does not guarantee. On kymopsis.com it is drawn dashed under the solid datasheet line and labelled "model, not a measurement". Use the limit for design margins.
 
 ## Tests
 
@@ -111,7 +124,10 @@ Copy the file next to your script. Units are SI (Hz, m, s, W, ohm), as in the Ja
 Yes. [kymopsis.com/tools](https://kymopsis.com/tools/) hosts nine free calculators built on this library: VSWR and return loss, dBm to watts and volts, waveguide cutoff, connector and adapter finder, attenuator, coax cable loss, power divider loss, free-space path loss with link budget, and antenna far-field distance. They need no account.
 
 **How accurate are the results?**
-Every formula is tested against published table values and against an independent Python implementation (35 tests, run on every commit). Inputs outside a formula's valid range are rejected with a reason instead of returning a number.
+Every formula is tested against published table values and against an independent Python implementation (37 tests, run on every commit). Inputs outside a formula's valid range are rejected with a reason instead of returning a number.
+
+**Why is the S11 line on a part's plot flat, and what is the dashed curve?**
+The solid line is the datasheet limit: one maximum VSWR for the whole band is a flat line, values by band are steps. A real part measures under it. The dashed curve is a physics model of the usual shape (reflection rising with frequency, ripple, √f cable loss) scaled to touch the limit; it is not a measurement. See "Datasheet limits and model curves" above.
 
 **Is there a Python version?**
 Yes. `python/kym_rf_math.py` in this repository has the same formulas in plain Python. For simulation, [radar-basics-sim](https://github.com/Kymopsis/radar-basics-sim) is a small Python FMCW radar simulator with one worked example per chapter (beat frequency, range-Doppler maps, angle of arrival, MIMO virtual arrays, CFAR). The radar numbers in this library are tested against it.

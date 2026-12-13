@@ -20,7 +20,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
 
   /** Speed of light in vacuum, m/s. Exact by SI definition. */
   var C0 = 299792458;
@@ -548,6 +548,70 @@
   }
 
   /**
+   * Maximum VSWR a datasheet allows at frequency f (Hz). profile is one of
+   *   { v: 1.3 }                                  one value for the whole band
+   *   { steps: [[18e9, 1.2], [40e9, 1.4]] }       "1.2 to 18 GHz, 1.4 to 40 GHz": each value up to its frequency
+   *   { a: 1.06, b: 0.01 }                        "≤ 1.06 + 0.01 × f(GHz)"
+   * Returns null above the last stated frequency of a step profile: the datasheet says nothing there.
+   */
+  function vswrLimitAt(profile, f) {
+    num(f, 'Frequency');
+    if (f < 0) { fail('Frequency cannot be negative.'); }
+    if (!profile) { fail('A VSWR profile is needed.'); }
+    if (profile.steps) {
+      var st = profile.steps.slice().sort(function (p, q) { return p[0] - q[0]; });
+      for (var i = 0; i < st.length; i++) { if (f <= st[i][0] * (1 + 1e-12)) { return st[i][1]; } }
+      return null;
+    }
+    if (profile.a !== undefined) { return profile.a + profile.b * f / 1e9; }
+    return profile.v;
+  }
+
+  /**
+   * MODEL curves: the usual shape of a passive part's response under its datasheet limit, for plots only.
+   * They come from physics, not from a measurement of any part, and must be labelled as a model wherever drawn.
+   *
+   * Reflection shape, x = f / fTop: a small floor (resistive mismatch), plus transitions whose reflection grows in
+   * proportion to frequency (a small series inductance or shunt capacitance, Pozar section 4.6), with the ripple that
+   * two such reflections a fixed length apart give when they add in and out of phase. Relative units; at most 1 for x ≤ 1.
+   */
+  function modelGammaShape(x) {
+    num(x, 'Relative frequency');
+    if (x < 0) { fail('Relative frequency cannot be negative.'); }
+    return 0.15 + 0.85 * x * (0.62 + 0.38 * Math.abs(Math.cos(Math.PI * 3.5 * x)));
+  }
+
+  /**
+   * Scales modelGammaShape so its worst point just touches a limit. gammaLimitAt(f) returns the |Γ| limit at f (Hz)
+   * or null where none is stated; the band f0..f1 is sampled at n + 1 points. Returns { k, touchHz }:
+   * model |Γ|(f) = k · modelGammaShape(f / fTop) stays at or under the limit at every sample and equals it at touchHz.
+   * Returns null when no sample has a limit.
+   */
+  function modelReflectionFit(gammaLimitAt, f0, f1, fTop, n) {
+    num(f0, 'Start frequency'); positive(f1, 'Stop frequency'); positive(fTop, 'Top frequency');
+    if (f0 < 0 || f0 >= f1) { fail('The band must run from a lower to a higher frequency.'); }
+    n = n || 160;
+    var k = Infinity, touch = null, f, g, i;
+    for (i = 0; i <= n; i++) {
+      f = f0 + (f1 - f0) * i / n; g = gammaLimitAt(f);
+      if (g === null || g === undefined || !(g > 0)) { continue; }
+      if (g / modelGammaShape(f / fTop) < k - 1e-12) { k = g / modelGammaShape(f / fTop); touch = f; }
+    }
+    return isFinite(k) ? { k: k, touchHz: touch } : null;
+  }
+
+  /**
+   * Loss shape of a coax line or connector relative to its loss at fTop, x = f / fTop: 85 % conductor loss (√f, skin
+   * effect) and 15 % dielectric loss (∝ f), Pozar section 2.7. Equal to 1 at x = 1 and never above √x below it, so a
+   * model drawn this way stays inside a √f limit through the same top point.
+   */
+  function modelLineLossShape(x) {
+    num(x, 'Relative frequency');
+    if (x < 0) { fail('Relative frequency cannot be negative.'); }
+    return 0.85 * Math.sqrt(x) + 0.15 * x;
+  }
+
+  /**
    * Datasheet "maximum loss per length" tables sometimes dip at a longer length. Loss cannot fall as a
    * cable gets longer, so each length takes the largest value seen at or below it.
    */
@@ -872,6 +936,7 @@
     // T6
     cableDelay: cableDelay, electricalLengthDeg: electricalLengthDeg, lengthPerDegree: lengthPerDegree,
     cableWavelength: cableWavelength, lossAtFrequency: lossAtFrequency, lossUpperBound: lossUpperBound,
+    vswrLimitAt: vswrLimitAt, modelGammaShape: modelGammaShape, modelReflectionFit: modelReflectionFit, modelLineLossShape: modelLineLossShape,
     SQRT_F_MARGIN: SQRT_F_MARGIN, monotoneEnvelope: monotoneEnvelope, lossAtLength: lossAtLength,
     // T7
     splitLossDb: splitLossDb, resistiveSplitLossDb: resistiveSplitLossDb, dividerOutput: dividerOutput,
